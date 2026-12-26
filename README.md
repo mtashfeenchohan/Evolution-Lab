@@ -1,12 +1,40 @@
 # Evolution Lab
 
-An interactive, terminal-based artificial life and evolution simulator built with **C++17** and **CMake** using only the C++ standard library.
+An interactive artificial life and evolution simulator built with **C++17** and **CMake** using only the C++ standard library — available both as a **live browser-based WebAssembly simulator** and as the original **terminal MVP**.
 
-This repository delivers the modular **simulation engine + terminal UI** milestone. Simulation logic is isolated from the console entry point so the core engine can later be connected to a graphical front end (for example SFML, ImGui, or Qt) without rewriting the engine.
+- **Live Browser Simulator**: https://mtashfeenchohan.github.io/Evolution-Lab/
+- **Core Engine**: Pure C++17 (`src/`) compiled natively for desktop **and** to WebAssembly via Emscripten (`web/wasm_bindings.cpp`) with zero duplicated simulation logic in JavaScript.
 
 ## Overview
 
 Evolution Lab lets you configure an environment, define custom species with 18 genetic traits, run multi-generation simulations, observe individual organism decisions in real time, and inspect live population statistics and evolutionary events. All metrics, births, deaths, predation kills, mutations, species divergence events, and extinctions are computed directly from live simulation state.
+
+## Browser Simulator (WebAssembly)
+
+The browser front end under `web/` runs the exact same C++17 `Simulation::step()` engine compiled to WebAssembly (`evolution_lab.{js,wasm}`):
+
+- **Live Ecosystem Canvas**: HiDPI HTML5 Canvas rendering terrain (`Empty`, `Water`, `Obstacle`), food units, and smoothly interpolated organism silhouettes typed by species (`Herbivore`, `Omnivore`, `Predator`, `Scavenger`), with optional vitals rings, grid overlay, motion trails, and infected halos.
+- **Playback & Controls**: Start / Pause / Resume (`Space`), Step (`.`), Advance Generation (`G`), Reset, and speed slider (`1–30` ticks/sec).
+- **Real-Time Charts**: Population dynamics (total + by species type) and Fitness / Energy / Genetic Diversity time-series graphs.
+- **Organism & Genome Inspector**: Click any organism (or search by ID) to inspect vitals, behavior state, last action, clickable lineage links (parents & children), and all 18 genetic traits (clearly marking the 13 active vs 5 stored traits).
+- **Species Lab & Environment**: Manage species (spawn, clone, delete, edit 18-trait base genome), switch between all 10 `Presets`, adjust climate/world/disease parameters, filter the live Event Log, and **Save / Load `.evo` files** directly via the C++ `SaveSystem` running on Emscripten MEMFS.
+- **Auto-Deployment**: GitHub Actions (`.github/workflows/deploy-pages.yml`) compiles the C++17 engine with Emscripten on every push to `main` and publishes the bundle to GitHub Pages.
+
+### Build the Browser Version Locally
+
+With [Emscripten (`emsdk`)](https://emscripten.org/docs/getting_started/downloads.html) installed and activated:
+
+```bash
+emcmake cmake -S . -B build-wasm -DCMAKE_BUILD_TYPE=Release
+cmake --build build-wasm
+
+mkdir -p dist/wasm
+cp web/index.html web/styles.css web/app.js dist/
+cp build-wasm/evolution_lab.js build-wasm/evolution_lab.wasm dist/wasm/
+python3 -m http.server 8080 --directory dist
+```
+
+Then open `http://localhost:8080` in your browser. (ES module WASM builds must be served over HTTP/HTTPS, not `file://`.)
 
 ## Key Features
 
@@ -25,16 +53,27 @@ Evolution Lab lets you configure an environment, define custom species with 18 g
 ## Technologies Used
 
 - **Language**: C++17 (`CMAKE_CXX_STANDARD 17`, `CMAKE_CXX_STANDARD_REQUIRED ON`)
-- **Build System**: CMake `>= 3.15` (works with Visual Studio, Ninja, or Make generators)
-- **Libraries**: C++17 Standard Library only (`<filesystem>`, `<random>`, `<optional>`, `<algorithm>`, `<array>`, `<vector>`, etc.) — no external graphics or serialization dependencies
+- **WebAssembly**: Emscripten (`emcmake` / Embind, single-threaded ES6 module + MEMFS)
+- **Browser Frontend**: HTML5 Canvas 2D, CSS3, ES Modules JavaScript (zero external JS/chart libraries)
+- **Build System**: CMake `>= 3.15` (works natively with Visual Studio, Ninja, or Make, and for WASM via `emcmake`)
+- **CI/CD Hosting**: GitHub Actions → GitHub Pages (`https://mtashfeenchohan.github.io/Evolution-Lab/`)
+- **Core Libraries**: C++17 Standard Library only (`<filesystem>`, `<random>`, `<optional>`, `<algorithm>`, `<array>`, `<vector>`, etc.) — no external graphics or serialization dependencies
 
 ## Architecture & Folder Structure
 
 ```text
 EvolutionLab/
-├── CMakeLists.txt
+├── CMakeLists.txt                # Dual target: native terminal EvolutionLab + Emscripten WASM
 ├── .gitignore
 ├── README.md
+├── .github/
+│   └── workflows/
+│       └── deploy-pages.yml      # Auto-builds WASM and deploys to GitHub Pages on push to main
+├── web/
+│   ├── wasm_bindings.cpp         # Thin Embind wrapper around the real C++17 engine
+│   ├── index.html                # Scientific simulation dashboard layout
+│   ├── styles.css                # Dark scientific theme (#05070D / #0B1220, blue/purple accents)
+│   └── app.js                    # Canvas 2D world renderer, time-series charts, inspector & UI
 ├── experiments/                  # Saved .evo experiment files (tracked via .gitkeep)
 └── src/
     ├── main.cpp                  # Interactive menu and terminal UI only
@@ -72,7 +111,7 @@ The current build renders the world directly to the terminal as an ASCII grid:
 | `#` | Obstacle tile |
 | First character of species symbol | Living organism (e.g., `(` for default herbivore `(o)`, `<` for predator `<X>`) |
 
-> Screenshots and graphical captures are not included in this repository yet (no GUI front end is implemented in this milestone).
+> For the desktop terminal build, the world renders directly as an ASCII grid. For the full interactive graphical canvas, open the [live browser simulator](https://mtashfeenchohan.github.io/Evolution-Lab/).
 
 ## Installation Requirements
 
@@ -132,9 +171,9 @@ Run the compiled executable from the project root (or a directory where you want
 
 ## Project Status & Future Improvements
 
-- **Current status**: Functional C++17 terminal MVP with modular simulation, genetics, evolution, statistics, and plain-text persistence.
+- **Current status**: Functional C++17 simulation engine powering both the original **terminal MVP** and the **WebAssembly browser simulator** (hosted via GitHub Pages).
 - **Planned / natural next improvements** (not yet implemented):
-  - Graphical front end (e.g., SFML / ImGui / Qt) built on top of the existing engine without rewriting core logic.
+  - Native desktop graphical front end (e.g., SFML / ImGui / Qt) built on top of the existing engine without rewriting core logic.
   - Wiring the remaining stored traits (`Size`, `Energy Capacity`, `Aggression`, `Risk Tolerance`, `Social Behavior`) into simulation mechanics.
   - Expanding `TerrainType` generation and `Presets::apply` so all terrain types and preset descriptions (such as elevated mutation rate and predator pressure spawning) directly alter world generation and defaults.
   - Multi-character/color rendering on the grid and real-time charts for population and trait evolution over generations.

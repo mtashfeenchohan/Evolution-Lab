@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evolution Lab — Artificial Life &amp; Evolution Simulator</title>
+  <meta name="description" content="Interactive C++17 &amp; WebAssembly artificial life simulator exploring genetic inheritance, mutation, natural selection, predation, and speciation." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Loading overlay while WebAssembly module compiles/initializes -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <h2 id="loading-title">Initializing Evolution Lab Engine</h2>
+      <p id="loading-subtitle">Loading C++17 simulation core via WebAssembly…</p>
+    </div>
+  </div>
+
+  <!-- Sticky Top Command Bar -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+          <rect x="2" y="2" width="24" height="24" rx="7" stroke="url(#brandGrad)" stroke-width="1.6"/>
+          <circle cx="10.5" cy="14" r="3.2" fill="#3B82F6"/>
+          <circle cx="18" cy="10" r="2.2" fill="#8B5CF6"/>
+          <circle cx="17.5" cy="18.2" r="2.2" fill="#38BDF8"/>
+          <path d="M13 12.6L16.2 10.9M13.1 15.6L15.8 17.2" stroke="#94A3B8" stroke-width="1.2" stroke-linecap="round"/>
+          <defs>
+            <linearGradient id="brandGrad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#3B82F6"/>
+              <stop offset="1" stop-color="#8B5CF6"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>Evolution Lab</h1>
+        <span class="brand-sub">C++17 · WebAssembly</span>
+      </div>
+      <span id="status-badge" class="status-badge status-paused">
+        <span class="status-dot"></span>
+        <span id="status-label">LOADING</span>
+      </span>
+    </div>
+
+    <div class="topbar-controls" role="toolbar" aria-label="Simulation controls">
+      <button id="btn-play" class="btn btn-primary" disabled title="Start or pause simulation (Space)">
+        <svg id="icon-play" viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2.8v10.4L13 8 4 2.8z"/></svg>
+        <svg id="icon-pause" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" hidden><path d="M3.5 2.5h3v11h-3zm6 0h3v11h-3z"/></svg>
+        <span id="btn-play-label">Start</span>
+      </button>
+      <button id="btn-step" class="btn btn-secondary" disabled title="Advance 1 tick (.)">Step</button>
+      <button id="btn-gen" class="btn btn-secondary" disabled title="Advance until generation increases (G)">+1 Gen</button>
+      <button id="btn-reset" class="btn btn-secondary" disabled title="Reset experiment with current configuration">Reset</button>
+
+      <div class="speed-control" title="Simulation speed (ticks per second)">
+        <label for="speed-slider" class="mono">Speed</label>
+        <input id="speed-slider" type="range" min="1" max="30" value="4" step="1" disabled />
+        <span id="speed-value" class="mono speed-value">4 t/s</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btn-export-evo" class="btn btn-ghost" disabled title="Export current experiment using C++ SaveSystem (.evo)">Save .evo</button>
+      <button id="btn-import-evo" class="btn btn-ghost" disabled title="Import a .evo experiment file via C++ SaveSystem">Load .evo</button>
+      <input id="input-import-evo" type="file" accept=".evo,.txt" hidden />
+      <a class="btn btn-ghost icon-link" href="https://github.com/mtashfeenchohan/Evolution-Lab" target="_blank" rel="noopener noreferrer" title="View source on GitHub" aria-label="GitHub repository">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- Compact Live Telemetry Strip -->
+    <section class="kpi-strip" aria-label="Simulation telemetry">
+      <div class="kpi-card">
+        <span class="kpi-label">Tick</span>
+        <span id="kpi-tick" class="kpi-value mono">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Generation</span>
+        <span id="kpi-generation" class="kpi-value mono accent-purple">1</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Calendar</span>
+        <span id="kpi-calendar" class="kpi-value mono">Y0 · Spring</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Population</span>
+        <span id="kpi-population" class="kpi-value mono accent-blue">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Active Species</span>
+        <span id="kpi-species" class="kpi-value mono">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Food Units</span>
+        <span id="kpi-food" class="kpi-value mono">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Avg Fitness</span>
+        <span id="kpi-fitness" class="kpi-value mono">0.00</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Genetic Diversity</span>
+        <span id="kpi-diversity" class="kpi-value mono">0.00</span>
+      </div>
+    </section>
+
+    <!-- Primary Workspace Grid -->
+    <div class="workspace-grid">
+      <!-- Left Column: Live World Canvas + Scientific Charts -->
+      <section class="main-column">
+        <div class="panel canvas-panel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2 id="world-title">Balanced Ecosystem</h2>
+              <div class="world-meta mono">
+                <span id="meta-seed">Seed —</span>
+                <span class="sep">·</span>
+                <span id="meta-dims">44×20</span>
+                <span class="sep">·</span>
+                <span id="meta-temp">22.0°C</span>
+                <span class="sep">·</span>
+                <span id="meta-humidity">55%</span>
+                <span id="meta-disease-pill" class="pill-warn" hidden>Disease ON</span>
+              </div>
+            </div>
+            <div class="canvas-toggles">
+              <label class="toggle-chip"><input id="opt-rings" type="checkbox" checked /><span>Vitals</span></label>
+              <label class="toggle-chip"><input id="opt-grid" type="checkbox" checked /><span>Grid</span></label>
+              <label class="toggle-chip"><input id="opt-trails" type="checkbox" /><span>Motion</span></label>
+            </div>
+          </div>
+
+          <div class="canvas-stage" id="world-stage">
+            <canvas id="world-canvas" aria-label="Live ecosystem simulation grid"></canvas>
+            <div id="canvas-tooltip" class="canvas-tooltip" hidden></div>
+            <div id="extinction-banner" class="extinction-banner" hidden>
+              <div>
+                <strong>Population Extinct</strong>
+                <p>All living organisms died. Reset the simulation or spawn new species to continue.</p>
+              </div>
+              <button id="btn-extinction-reset" class="btn btn-primary">Reset Ecosystem</button>
+            </div>
+          </div>
+
+          <div class="canvas-footer">
+            <div class="legend">
+              <span class="legend-item"><i class="shape-circle"></i>Herbivore</span>
+              <span class="legend-item"><i class="shape-diamond"></i>Omnivore</span>
+              <span class="legend-item"><i class="shape-triangle"></i>Predator</span>
+              <span class="legend-item"><i class="shape-hex"></i>Scavenger</span>
+              <span class="legend-item"><i class="dot-food"></i>Food</span>
+              <span class="legend-item"><i class="swatch-water"></i>Water</span>
+              <span class="legend-item"><i class="swatch-obstacle"></i>Obstacle</span>
+              <span class="legend-item"><i class="ring-infected"></i>Infected</span>
+            </div>
+            <div class="counters mono">
+              <span>Births <strong id="cnt-births">0</strong></span>
+              <span>Deaths <strong id="cnt-deaths">0</strong></span>
+              <span>Kills <strong id="cnt-kills">0</strong></span>
+              <span>Mutations <strong id="cnt-mutations">0</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Time-Series Scientific Charts -->
+        <div class="charts-grid">
+          <div class="panel chart-panel">
+            <div class="panel-header compact">
+              <h3>Population Dynamics</h3>
+              <div class="chart-legend mono">
+                <span><i style="background:#E2E8F0"></i>Total</span>
+                <span><i style="background:#38BDF8"></i>Herb</span>
+                <span><i style="background:#A78BFA"></i>Omni</span>
+                <span><i style="background:#F43F5E"></i>Pred</span>
+              </div>
+            </div>
+            <div class="chart-stage">
+              <canvas id="chart-population" aria-label="Population over ticks chart"></canvas>
+            </div>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="panel-header compact">
+              <h3>Fitness, Energy &amp; Diversity</h3>
+              <div class="chart-legend mono">
+                <span><i style="background:#3B82F6"></i>Fitness</span>
+                <span><i style="background:#34D399"></i>Energy</span>
+                <span><i style="background:#8B5CF6"></i>Diversity</span>
+              </div>
+            </div>
+            <div class="chart-stage">
+              <canvas id="chart-metrics" aria-label="Fitness, energy, and genetic diversity chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Tabbed Inspector & Configuration -->
+      <aside class="panel inspector-panel">
+        <nav class="tab-bar" role="tablist" aria-label="Inspector sections">
+          <button class="tab-btn active" role="tab" aria-selected="true" data-tab="organism">Organism</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="species">Species</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="environment">Environment</button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-tab="events">Events</button>
+        </nav>
+
+        <!-- Tab 1: Organism & Genome Inspector -->
+        <div class="tab-pane active" id="tab-organism" role="tabpanel">
+          <div class="pane-toolbar">
+            <div class="search-id">
+              <input id="inspect-id-input" type="number" min="1" placeholder="Organism ID…" class="mono" />
+              <button id="btn-inspect-id" class="btn btn-secondary btn-sm">Inspect</button>
+            </div>
+            <button id="btn-pick-active" class="btn btn-ghost btn-sm" title="Pick a living active organism">Random</button>
+          </div>
+          <div id="organism-empty" class="empty-state">
+            <p>Click any organism on the world grid to inspect its vitals, behavior state, ancestry, and 18-trait genome.</p>
+          </div>
+          <div id="organism-detail" hidden>
+            <div class="org-header">
+              <div>
+                <div class="org-id-row">
+                  <span id="org-id" class="mono org-id">#000001</span>
+                  <span id="org-status-pill" class="mini-pill pill-alive">ALIVE</span>
+                  <span id="org-infected-pill" class="mini-pill pill-warn" hidden>INFECTED</span>
+                </div>
+                <div id="org-species-line" class="org-species">—</div>
+              </div>
+              <span id="org-state-badge" class="state-badge mono">SEARCHING</span>
+            </div>
+
+            <div class="org-action mono" id="org-last-action">Action: —</div>
+
+            <div class="vitals-grid">
+              <div class="vital">
+                <div class="vital-row"><span>Energy</span><strong id="org-energy-val" class="mono">0</strong></div>
+                <div class="bar-track"><div id="org-energy-bar" class="bar-fill bar-energy"></div></div>
+              </div>
+              <div class="vital">
+                <div class="vital-row"><span>Health</span><strong id="org-health-val" class="mono">0</strong></div>
+                <div class="bar-track"><div id="org-health-bar" class="bar-fill bar-health"></div></div>
+              </div>
+              <div class="vital">
+                <div class="vital-row"><span>Hydration</span><strong id="org-hydration-val" class="mono">0</strong></div>
+                <div class="bar-track"><div id="org-hydration-bar" class="bar-fill bar-hydration"></div></div>
+              </div>
+              <div class="vital">
+                <div class="vital-row"><span>Fitness</span><strong id="org-fitness-val" class="mono">0.00</strong></div>
+                <div class="bar-track"><div id="org-fitness-bar" class="bar-fill bar-fitness"></div></div>
+              </div>
+            </div>
+
+            <div class="org-meta-row mono">
+              <div><span>Generation</span><strong id="org-gen">1</strong></div>
+              <div><span>Age</span><strong id="org-age">0 / 0</strong></div>
+              <div><span>Position</span><strong id="org-pos">(0, 0)</strong></div>
+            </div>
+
+            <div class="lineage-box">
+              <div class="lineage-row">
+                <span class="muted">Parents</span>
+                <span id="org-parents" class="lineage-links mono">—</span>
+              </div>
+              <div class="lineage-row">
+                <span class="muted">Children</span>
+                <span id="org-children" class="lineage-links mono">—</span>
+              </div>
+            </div>
+
+            <div class="section-subhead">
+              <h4>18-Trait Genome</h4>
+              <span class="trait-hint"><i class="dot-active"></i>Active · <i class="dot-stored"></i>Stored</span>
+            </div>
+            <div id="org-genome-list" class="genome-list"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Species Database & Lab -->
+        <div class="tab-pane" id="tab-species" role="tabpanel">
+          <div class="pane-toolbar">
+            <span class="muted small">Divergence threshold: <code class="mono">0.85</code> (min 12 pop, 15 gen)</span>
+            <button id="btn-toggle-new-species" class="btn btn-primary btn-sm">+ Add Species</button>
+          </div>
+
+          <form id="new-species-form" class="card-form" hidden>
+            <div class="form-row-2">
+              <label>
+                <span>Name</span>
+                <input id="sp-name" type="text" placeholder="e.g. Boreal Runner" required />
+              </label>
+              <label>
+                <span>Type</span>
+                <select id="sp-type">
+                  <option value="0">Herbivore</option>
+                  <option value="1">Predator</option>
+                  <option value="2">Omnivore</option>
+                  <option value="3">Scavenger</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-row-2">
+              <label>
+                <span>Symbol</span>
+                <input id="sp-symbol" type="text" maxlength="3" value="B" class="mono" />
+              </label>
+              <label>
+                <span>Initial Pop</span>
+                <input id="sp-pop" type="number" min="1" max="200" value="15" class="mono" />
+              </label>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="btn-cancel-species" class="btn btn-ghost btn-sm">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm">Create (Random Genome)</button>
+            </div>
+          </form>
+
+          <div id="species-list" class="species-list"></div>
+        </div>
+
+        <!-- Tab 3: Environment & Presets -->
+        <div class="tab-pane" id="tab-environment" role="tabpanel">
+          <div class="config-block">
+            <label class="block-label" for="preset-select">Environment Preset</label>
+            <div class="preset-row">
+              <select id="preset-select"></select>
+              <button id="btn-apply-preset" class="btn btn-primary btn-sm">Apply</button>
+            </div>
+            <p id="preset-desc" class="muted tiny">Select a preset to load its environment parameters.</p>
+            <p class="engine-note tiny">Note: In the current C++ engine, presets modify food, water, temperature, population limit, and disease settings. Some preset labels describe intended scenarios for future expansion.</p>
+          </div>
+
+          <div class="config-block">
+            <div class="form-row-2">
+              <label>
+                <span>Experiment Name</span>
+                <input id="env-name" type="text" />
+              </label>
+              <label>
+                <span>PRNG Seed</span>
+                <div class="seed-input">
+                  <input id="env-seed" type="number" min="1" class="mono" />
+                  <button type="button" id="btn-rand-seed" class="btn btn-ghost btn-sm" title="Generate random seed">↻</button>
+                </div>
+              </label>
+            </div>
+            <button id="btn-reset-with-seed" class="btn btn-secondary btn-sm full-width">Restart With Name &amp; Seed</button>
+          </div>
+
+          <div class="config-block">
+            <h4 class="block-heading">World &amp; Climate</h4>
+            <div class="form-row-2">
+              <label><span>Width (10–80)</span><input id="env-width" type="number" min="10" max="80" class="mono" /></label>
+              <label><span>Height (6–30)</span><input id="env-height" type="number" min="6" max="30" class="mono" /></label>
+              <label><span>Pop Limit</span><input id="env-pop-limit" type="number" min="10" max="5000" class="mono" /></label>
+              <label><span>Day Length</span><input id="env-day-length" type="number" min="4" max="200" class="mono" /></label>
+              <label><span>Food Target</span><input id="env-food" type="number" min="0" max="5000" class="mono" /></label>
+              <label><span>Water Setting</span><input id="env-water" type="number" min="0" max="5000" class="mono" /></label>
+              <label><span>Season</span>
+                <select id="env-season">
+                  <option value="0">Spring</option>
+                  <option value="1">Summer</option>
+                  <option value="2">Autumn</option>
+                  <option value="3">Winter</option>
+                </select>
+              </label>
+              <label><span>Terrain Type</span>
+                <select id="env-terrain">
+                  <option value="0">Plains</option>
+                  <option value="1">Forest</option>
+                  <option value="2">Desert</option>
+                  <option value="3">Wetland</option>
+                  <option value="4">Tundra</option>
+                </select>
+              </label>
+            </div>
+            <label class="slider-field">
+              <div class="slider-head"><span>Temperature</span><strong id="env-temp-val" class="mono">22°C</strong></div>
+              <input id="env-temp" type="range" min="-40" max="60" step="1" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Humidity</span><strong id="env-humidity-val" class="mono">55%</strong></div>
+              <input id="env-humidity" type="range" min="0" max="100" step="1" />
+            </label>
+            <label class="slider-field">
+              <div class="slider-head"><span>Environmental Stability</span><strong id="env-stability-val" class="mono">0.80</strong></div>
+              <input id="env-stability" type="range" min="0" max="1" step="0.05" />
+            </label>
+          </div>
+
+          <div class="config-block">
+            <label class="switch-row">
+              <span>Disease System (Virus V-01)</span>
+              <input id="env-disease" type="checkbox" />
+            </label>
+            <div id="disease-fields" class="disease-fields">
+              <label class="slider-field">
+                <div class="slider-head"><span>Infection Rate</span><strong id="env-inf-val" class="mono">0.05</strong></div>
+                <input id="env-inf" type="range" min="0" max="1" step="0.01" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Severity</span><strong id="env-sev-val" class="mono">0.30</strong></div>
+                <input id="env-sev" type="range" min="0" max="1" step="0.02" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Recovery Rate</span><strong id="env-rec-val" class="mono">0.02</strong></div>
+                <input id="env-rec" type="range" min="0" max="1" step="0.005" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Mortality Rate</span><strong id="env-mort-val" class="mono">0.01</strong></div>
+                <input id="env-mort" type="range" min="0" max="1" step="0.005" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Disease Pressure</span><strong id="env-pres-val" class="mono">0.10</strong></div>
+                <input id="env-pres" type="range" min="0" max="1" step="0.01" />
+              </label>
+            </div>
+          </div>
+
+          <div class="config-actions">
+            <button id="btn-apply-env" class="btn btn-primary full-width">Apply Environment Changes</button>
+            <button id="btn-regen-world" class="btn btn-secondary btn-sm full-width">Regenerate Terrain Grid</button>
+          </div>
+        </div>
+
+        <!-- Tab 4: Live Event Log -->
+        <div class="tab-pane" id="tab-events" role="tabpanel">
+          <div class="pane-toolbar">
+            <select id="event-filter" class="compact-select">
+              <option value="all">All Events</option>
+              <option value="speciation">Speciation &amp; Extinction</option>
+              <option value="reproduction">Reproduction</option>
+              <option value="mutation">Mutations</option>
+              <option value="predation">Predation</option>
+              <option value="disease">Disease</option>
+            </select>
+            <span id="event-count" class="muted mono tiny">0 events</span>
+          </div>
+          <div id="event-log" class="event-log mono"></div>
+          <div class="engine-note tiny about-engine">
+            <strong>Engine fidelity:</strong> Every tick executes the compiled C++17 <code>Simulation::step()</code> engine inside WebAssembly. No simulation logic is duplicated in JavaScript; canvas motion between discrete ticks is visual interpolation only.
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Genome Editor Modal -->
+  <div id="genome-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="genome-modal-title">
+      <div class="modal-header">
+        <h3 id="genome-modal-title">Edit Species Base Genome</h3>
+        <button id="btn-close-modal" class="btn btn-ghost btn-sm" aria-label="Close modal">✕</button>
+      </div>
+      <div id="genome-modal-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button id="btn-randomize-genome" class="btn btn-secondary btn-sm">Randomize</button>
+        <div>
+          <button id="btn-cancel-modal" class="btn btn-ghost btn-sm">Cancel</button>
+          <button id="btn-save-genome" class="btn btn-primary btn-sm">Save Genome</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
