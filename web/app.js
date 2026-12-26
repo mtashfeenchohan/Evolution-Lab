@@ -357,8 +357,8 @@ function updateStatusUI() {
     dom.statusBadge.classList.add('status-paused');
     dom.statusLabel.textContent = 'PAUSED';
   }
-  dom.iconPlay.hidden = running;
-  dom.iconPause.hidden = !running;
+  dom.iconPlay.toggleAttribute('hidden', running);
+  dom.iconPause.toggleAttribute('hidden', !running);
   dom.btnPlayLabel.textContent = running ? 'Pause' : 'Start';
 }
 
